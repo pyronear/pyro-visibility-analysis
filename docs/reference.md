@@ -479,6 +479,9 @@ The page shows what was computed, not the candidate pool: only the sites of
 the region's scenarios, minus `tous` ones (even frozen, they list the whole
 pool). Before any scenario exists, every site is shown. The département
 outline comes from `"dept"`, like the `dept` zone; without one, there is none.
+The zone outline is drawn with gaps under 100 m closed, since a forest arrives
+cut into parcels by its roads; the mask and the areas keep the real polygons.
+« Couverture dans la zone d'enjeu seulement » clips the coverage to the zone.
 
 Each viewshed is resampled (majority) onto one shared Web Mercator grid of
 `--res` metres, and only the window within the radius of its site is kept, as a
