@@ -24,6 +24,7 @@ SORT_FIELDS = {
     "BDTOPO_V3:foret_publique": "cleabs",
     "BDTOPO_V3:reservoir": "cleabs",
     "DEBROUSSAILLEMENT:debroussaillement": "id",
+    "IGNF_MASQUE-FORET.2021-2023:masque_foret": "id",
 }
 
 
