@@ -263,7 +263,8 @@ def sites_for(spec, paths, config, zone):
     categories = (owner_categories(spec.get("regions_candidats") or config["regions"])
                   if max_operateurs is not None else None)
     # Windowed as they are read: 32 full masks on a test grid were ~3.7 GB.
-    candidates = {name: WindowedMask(read_mask(path)) for name, path in pool.items()
+    # Only zone cells count toward a gain: clipping first shrinks every window.
+    candidates = {name: WindowedMask(read_mask(path) & zone.mask) for name, path in pool.items()
                   if name not in base}
     baseline = [read_mask(paths[name]) for name in base]
 

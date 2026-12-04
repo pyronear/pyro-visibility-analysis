@@ -181,7 +181,8 @@ def main():
     objectif_km2 = objectif.reference_km2
 
     categories = dict(zip(table["site"], table["categorie"]))
-    masks = {r.site: WindowedMask(read_mask(paths[r.site]))
+    # Only zone cells count toward a gain: clipping first shrinks every window.
+    masks = {r.site: WindowedMask(read_mask(paths[r.site]) & objectif.mask)
              for r in candidates.itertuples()}
 
     def greedy(max_operateurs, label):
