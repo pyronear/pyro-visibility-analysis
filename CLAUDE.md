@@ -65,6 +65,7 @@ standalone scripts reset PROJ/GDAL paths that QGIS depends on (see Pitfalls).
 | `analysis_shape/gdal_viewshed.py` | imported | `gdal_viewshed` in Docker or native, `run.json` guard |
 | `analysis_shape/zones.py` | imported | mask of a zone of interest (OLD, département, gpkg) |
 | `analysis_shape/selection.py` | imported | the one greedy selection, shared |
+| `analysis_shape/exact.py` | imported | the exact selection (integer programme), `"methode": "exact"` |
 | `analysis_shape/terrain.py` | imported | observer height corrected for the surface model |
 | `analysis_shape/download.py` | imported | WMS chunks 4 at a time, failed ones retried at the end |
 
@@ -307,7 +308,10 @@ sites the same way. Report both against the same total.
 site adding the most under the chosen criterion, optionally capped on
 operator sites (`max_operateurs`) or stopped at a target percentage. Both
 `prioritise_sites.py` and `scenario_layers.py` call it, so they cannot
-disagree; « public only » is `max_operateurs=0`.
+disagree; « public only » is `max_operateurs=0`. The greedy is myopic for
+triangulation (two middling sites can beat the best one plus any other):
+`"methode": "exact"` on a `meilleurs` scenario solves the same question as an
+integer linear programme (`analysis_shape/exact.py`) and proves the optimum.
 
 **Access cost is declared, not guessed.** Owner categories (public / reseau /
 delegataire / operateur / prive) are declared under `gestionnaires` in

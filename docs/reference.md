@@ -411,6 +411,7 @@ is a list or a rule:
 | `"meilleurs": 6` | the 6 best by marginal contribution |
 | `"cible_pct": 90` | as many sites as needed to reach 90 % of the zone |
 | `"critere": "triangulation"` | optimise triangulation instead of coverage |
+| `"methode": "exact"` | with `meilleurs`: the proven best set instead of the greedy's (below) |
 | `"max_operateurs": 2` | at most 2 paid sites (not `public` nor `reseau`), the rest free |
 | `"regions_candidats": [...]` | pick candidates from these regions only; they need not be in `regions` |
 
@@ -420,6 +421,17 @@ uv run python scenario_layers.py --region <region> --scenario 00-tous
 uv run python scenario_layers.py --region <region> --all
 uv run python scenario_layers.py --region <region> --figer        # freeze rules into lists
 ```
+
+**`"methode": "exact"`.** The greedy adds the best site at each step; for
+triangulation that misses pairs of middling sites that together beat the best
+one plus any other. The exact method solves the same question as an integer
+linear programme (HiGHS, via scipy) and proves the optimum, usually in under a
+minute for a few dozen candidates; it honours `en_place`, `critere` and
+`max_operateurs`, not `cible_pct`. Zone cells seen by the same candidates are
+grouped, and a zone over 2 million cells is subsampled. On a test département
+it gained 0 to 0.5 point of triangulation over greedy plus swaps: the greedy is
+a good first answer, the exact method the one to deliver. A pool of thousands
+of candidates is out of its reach: shortlist with the greedy first.
 
 Writes `output/scenario_<name>/`: camera-count rasters (0 / 1 / 2 / 3+) on the
 zone and overall, `bilan.csv`, `meta.json`. `--figer` writes each resolved list
