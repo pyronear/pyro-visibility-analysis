@@ -21,8 +21,9 @@ and a weight w_k (their number) replace them all. On a forest zone at 20 m,
 The other criterion only breaks ties, as coverage breaks the greedy's ties: all
 its cells together weigh less than one cell of the main criterion.
 
-On a test département, 60 candidates, 12 to 20 sites added, triangulation of
-the zone came out 0 to 0.5 point above greedy plus swaps, each optimum proven.
+On a test département, 56 candidates and 4 sites in place, triangulation of a
+forest zone came out 13 to 16 points above the greedy for 4 to 12 added sites,
+under 1 point from 14 on; coverage, 0.2 point at most. Each optimum proven.
 """
 
 import time

@@ -429,9 +429,12 @@ linear programme (HiGHS, via scipy) and proves the optimum (to 0.01 %), usually 
 minute for a few dozen candidates; it honours `en_place`, `critere` and
 `max_operateurs`, not `cible_pct`. Zone cells seen by the same candidates are
 grouped, and a zone over 2 million cells is subsampled. On a test département
-it gained 0 to 0.5 point of triangulation over greedy plus swaps: the greedy is
-a good first answer, the exact method the one to deliver. A pool of thousands
-of candidates is out of its reach: shortlist with the greedy first.
+(56 candidates, 4 sites in place, a forest zone), it gained 13 to 16 points of
+triangulation over the greedy for 4 to 12 added sites, under 1 point from 14
+on, each optimum proven in under 80 s. In coverage the greedy is already within
+0.2 point, and the exact pick can trade a few points of triangulation for that
+0.2: use it for triangulation. A pool of thousands of candidates is out of its
+reach: shortlist with the greedy first.
 
 Writes `output/scenario_<name>/`: camera-count rasters (0 / 1 / 2 / 3+) on the
 zone and overall, `bilan.csv`, `meta.json`. `--figer` writes each resolved list
