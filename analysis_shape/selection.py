@@ -145,3 +145,22 @@ def greedy_pick(candidates, zone_mask, baseline_masks=(), picks=None,
         if target_cells is not None and reached >= target_cells:
             break
     return chosen
+
+
+if __name__ == "__main__":
+    # Callers clip each mask to the zone before windowing it: only zone cells
+    # count toward a gain, so the picks must not change.
+    rng = np.random.default_rng(0)
+    zone = np.zeros((60, 80), dtype=bool)
+    zone[10:45, 15:70] = True
+    masks = {f"s{i}": rng.random(zone.shape) < 0.3 for i in range(12)}
+    masks["outside"] = ~zone  # sees nothing of the zone
+    for baseline in ([], [rng.random(zone.shape) < 0.2]):
+        for criterion in CRITERIA:
+            full = greedy_pick({n: WindowedMask(m) for n, m in masks.items()},
+                               zone, baseline, criterion=criterion)
+            clipped = greedy_pick({n: WindowedMask(m & zone) for n, m in masks.items()},
+                                  zone, baseline, criterion=criterion)
+            assert full and full == clipped, (criterion, full, clipped)
+            assert "outside" not in [name for name, _, _ in clipped]
+    print("selection self-check ok")
