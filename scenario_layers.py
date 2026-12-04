@@ -22,6 +22,9 @@ the scenarios themselves. A scenario is defined either way round:
                                               best by marginal contribution
     {"tous": true}                            every available viewshed
 
+`"methode": "exact"` next to `meilleurs` replaces the greedy by the proven
+optimum (analysis_shape/exact.py): the greedy is myopic for triangulation.
+
 The generated form matters more than it looks. Listing site names freezes a
 choice made against one state of the data; « les 6 meilleurs » is recomputed
 each run, so correcting a height or a position updates the scenario instead of
@@ -51,6 +54,7 @@ import rasterio  # noqa: E402
 from config import REGION  # noqa: E402
 from analysis_shape.gestionnaires import categoriser, charger  # noqa: E402
 from analysis_shape.names import site_name as nfc  # noqa: E402
+from analysis_shape.exact import exact_pick  # noqa: E402
 from analysis_shape.selection import WindowedMask, greedy_pick  # noqa: E402
 from analysis_shape.zones import load_zone  # noqa: E402
 
@@ -259,6 +263,11 @@ def sites_for(spec, paths, config, zone):
         return base, []
 
     criterion = spec.get("critere", config.get("critere", "couverture"))
+    methode = spec.get("methode", "glouton")
+    if methode not in ("glouton", "exact"):
+        raise SystemExit(f"❌ « methode » must be « glouton » or « exact », got « {methode} »")
+    if methode == "exact" and (n is None or cible is not None):
+        raise SystemExit("❌ « methode »: « exact » needs « meilleurs » and no « cible_pct »")
     max_operateurs = spec.get("max_operateurs")
     categories = (owner_categories(spec.get("regions_candidats") or config["regions"])
                   if max_operateurs is not None else None)
@@ -267,6 +276,17 @@ def sites_for(spec, paths, config, zone):
     candidates = {name: WindowedMask(read_mask(path) & zone.mask) for name, path in pool.items()
                   if name not in base}
     baseline = [read_mask(paths[name]) for name in base]
+
+    if methode == "exact":
+        print(f"   exact: the {n} best by {criterion} among {len(candidates)} candidates")
+        names, reached, proven = exact_pick(
+            candidates, zone.mask, int(n), baseline, criterion,
+            categories=categories, max_operateurs=max_operateurs)
+        if not proven:
+            print("   ⚠️  time limit hit: best list found, optimum not proven")
+        print(f"   → {100 * reached * _cell(paths) / zone.reference_km2:5.1f} % of "
+              f"« {zone.name} » by {criterion}")
+        return base + names, []
 
     target_cells = None
     if cible is not None:
@@ -328,6 +348,7 @@ def figer(config, region, paths, zone):
         spec["_fige_le"] = date.today().isoformat()
         # The scenario's own criterion wins, as in sites_for().
         spec["_fige_critere"] = spec.get("critere", config.get("critere", "couverture"))
+        spec["_fige_methode"] = spec.get("methode", "glouton")
         spec["_fige_zone"] = zone.name
         changed.append(label)
         print(f"   → {label:32s} {len(sites)} sites")
@@ -478,6 +499,8 @@ def main():
                     how += f" [pool: {', '.join(spec['regions_candidats'])}]"
                 if spec.get("meilleurs"):
                     how += f" + {spec['meilleurs']} best"
+                    if spec.get("methode") == "exact":
+                        how += " (exact)"
                 if spec.get("cible_pct"):
                     how += (f" + as many as needed for "
                             f"{spec['cible_pct']} % by "
