@@ -87,7 +87,7 @@
   <section>
     <select id="scenario"><option value="">Sélection libre</option></select>
     <button id="all">Tous</button><button id="none">Aucun</button><button id="deployed">En place</button>
-    <div><label><input type="checkbox" id="zone-only"> Zone d'enjeu seulement</label></div>
+    <div><label><input type="checkbox" id="zone-only"> Couverture dans la zone d'enjeu seulement</label></div>
     <div><label>Opacité <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.6"></label></div>
     <div class="legend muted">
       <i style="background:#c4532f"></i>0 <i style="background:#f5a623"></i>1
@@ -364,9 +364,9 @@ function download(name, text, type) {
   zoneMask = await decode(DATA.zone.mask, G.width, G.height);
   for (const s of DATA.sites) if (s.mask) s.bits = await decode(s.mask, s.window[2], s.window[3]);
 
-  // Off by default: a zone made of many polygons (BD Forêt) hides the map;
-  // the layer menu shows it on demand.
-  const zoneLayer = L.geoJSON(DATA.zone.outline, {style: {color: '#d0127a', weight: 2, fill: false}});
+  // On by default: viewer.py merges a zone's parcels into one outline.
+  const zoneLayer = L.geoJSON(DATA.zone.outline, {interactive: false,
+    style: {color: '#d0127a', weight: 2.5, fill: false}}).addTo(map);
   const overlays = {'Couverture': overlay, "Zone d'enjeu": zoneLayer, 'Sites': sitesLayer};
   if (DATA.dept) {
     overlays['Département'] = L.geoJSON(DATA.dept, {interactive: false,

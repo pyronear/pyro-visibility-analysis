@@ -58,6 +58,7 @@ L93 = CRS.from_epsg(2154)
 WEB = CRS.from_epsg(3857)
 # Never a value of a viewshed mask (0/1, or 255 in some old ones).
 VOTING_NODATA = 200
+CLOSING_M = 50  # zone outline: gaps narrower than 2 × this are closed
 
 
 def png_b64(mask):
@@ -158,7 +159,15 @@ def zone_layer(region, config, grid, res):
     mask = rasterize([(series.to_crs(WEB).iloc[0], 1)], out_shape=(height, width),
                      transform=from_origin(left, top, res, res),
                      dtype="uint8").astype(bool)
-    outline = series.simplify(20).to_crs("EPSG:4326").iloc[0]
+    # Display only: a forest arrives as parcels cut by every road (142 for
+    # one), drawn as a double line along each road. Closing gaps under
+    # 2 × CLOSING_M merges them into one outline, and slivers under 1 ha are
+    # dropped; the mask and the area keep the real polygons.
+    closed = series.buffer(CLOSING_M).buffer(-CLOSING_M).explode()
+    outline = closed[closed.area >= 1e4].union_all()
+    if outline.is_empty:  # a zone made only of parts under 1 ha
+        outline = geometry
+    outline = gpd.GeoSeries([outline.simplify(20)], crs=L93).to_crs("EPSG:4326").iloc[0]
     return {
         "name": config.get("zone_libelle", name),
         # The denominator is the polygons, never the mask: the mask stops at
