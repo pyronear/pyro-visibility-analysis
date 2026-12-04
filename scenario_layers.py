@@ -207,8 +207,24 @@ def _cell(paths):
     return _CELL_CACHE[key]
 
 
-def read_mask(path):
+def grid_of(path):
+    """(shape, transform) of a raster: two masks combine only on the same grid."""
     with rasterio.open(path) as src:
+        return src.shape, src.transform
+
+
+def read_mask(path, grid=None):
+    with rasterio.open(path) as src:
+        # A pool from another region on another DEM would otherwise fail with
+        # a bare numpy broadcast error, or, same size but shifted, combine
+        # silently with the wrong cells.
+        if grid is not None and (src.shape, src.transform) != grid:
+            why = (f"{src.shape[1]}×{src.shape[0]} px vs {grid[0][1]}×{grid[0][0]}"
+                   if src.shape != grid[0] else "same size, shifted")
+            raise SystemExit(
+                f"❌ {path} is not on the region's grid ({why}).\n"
+                f"   A regions_candidats folder must share the region's DEM: "
+                f"symlink it, then recompute its viewsheds.")
         band = src.read(1)
         if src.nodata is not None:
             band = np.where(band == src.nodata, 0, band)
@@ -263,9 +279,11 @@ def sites_for(spec, paths, config, zone):
     categories = (owner_categories(spec.get("regions_candidats") or config["regions"])
                   if max_operateurs is not None else None)
     # Windowed as they are read: 32 full masks on a test grid were ~3.7 GB.
-    candidates = {name: WindowedMask(read_mask(path)) for name, path in pool.items()
-                  if name not in base}
-    baseline = [read_mask(paths[name]) for name in base]
+    # Only zone cells count toward a gain: clipping first shrinks every window.
+    grid = grid_of(next(iter(paths.values())))
+    candidates = {name: WindowedMask(read_mask(path, grid) & zone.mask)
+                  for name, path in pool.items() if name not in base}
+    baseline = [read_mask(paths[name], grid) for name in base]
 
     target_cells = None
     if cible is not None:
@@ -350,11 +368,12 @@ def build(label, sites, paths, config, zone, out_root):
     with rasterio.open(reference) as src:
         profile, shape = src.profile, src.shape
         cell_km2 = abs(src.transform.a * src.transform.e) / 1e6
+        grid = (src.shape, src.transform)
 
     # How many cameras see each cell.
     count = np.zeros(shape, dtype=np.uint8)
     for name in sites:
-        count += read_mask(paths[name]).astype(np.uint8)
+        count += read_mask(paths[name], grid).astype(np.uint8)
     count = np.clip(count, 0, 3)
 
     out_dir = os.path.join(out_root, f"scenario_{label}")
