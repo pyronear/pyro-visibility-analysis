@@ -140,8 +140,12 @@ def main():
 
     owners = dict(zip(sites["Name"], sites["Owner"]))
     rows = []
+    masks = {}  # candidates, clipped and windowed in the same read
     for name, path in paths.items():
         mask = read_mask(path)
+        if name not in deployed:
+            # Only zone cells count toward a gain: clipping first shrinks every window.
+            masks[name] = WindowedMask(mask & objectif.mask)
         row = {
             "site": name,
             "categorie": category(owners.get(name, "")),
@@ -181,9 +185,8 @@ def main():
     objectif_km2 = objectif.reference_km2
 
     categories = dict(zip(table["site"], table["categorie"]))
-    # Only zone cells count toward a gain: clipping first shrinks every window.
-    masks = {r.site: WindowedMask(read_mask(paths[r.site]) & objectif.mask)
-             for r in candidates.itertuples()}
+    # Same order as before (best first): it settles ties in the greedy.
+    masks = {site: masks[site] for site in candidates["site"]}
 
     def greedy(max_operateurs, label):
         """Repeatedly take the site adding the most of `objectif` not yet covered.
