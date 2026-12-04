@@ -55,7 +55,8 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
     cells_reached under `criterion`, on the subsampled grid but scaled back to
     full-grid cells; proven is False when the time limit stopped the solver
     before it could prove the optimum to 0.01 % (the list is then the best
-    found). Fewer than n names come back when the cap allows fewer.
+    found). Fewer than n names come back when the cap allows fewer,
+    or when fewer add anything.
     `step` subsamples the grid (every step-th row and column); by default the
     smallest step keeping the zone under MAX_CELLS.
     """
@@ -118,8 +119,20 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
                   options={"time_limit": time_limit, "mip_rel_gap": 1e-4})
     if result.x is None:
         raise RuntimeError(f"exact selection failed: {result.message}")
-    picked = [m for m, v in zip(names, result.x[:nx]) if v > 0.5]
-    counts = b + sees @ (result.x[:nx] > 0.5)
+    x = result.x[:nx] > 0.5
+
+    def score(x):
+        counts = b + sees @ x
+        return weights[counts >= 1].sum(), weights[counts >= 2].sum()
+
+    # The model picks exactly n: a site that adds nothing, on either criterion,
+    # can fill the quota. Drop it, as the greedy stops rather than pad its list.
+    best = score(x)
+    for i in np.flatnonzero(x):
+        x[i] = False
+        x[i] = score(x) != best
+    picked = [m for m, keep in zip(names, x) if keep]
+    counts = b + sees @ x
     # Cells left out above still count when the baseline alone reaches them.
     reached = (int(weights[counts >= main].sum())
                + int((base[~useful] >= main).sum())) * step * step
@@ -174,6 +187,9 @@ if __name__ == "__main__":
     sel, _, _ = exact_pick({"pub": a, "op": bb}, z, 2, categories={"pub": "public"},
                            max_operateurs=0, step=1)
     assert sel == ["pub"], sel
+    # A site that adds nothing is not picked to fill the quota.
+    sel, _, _ = exact_pick({"A": a, "E": np.zeros_like(z)}, z, 2, step=1)
+    assert sel == ["A"], sel
     # An empty pool returns the baseline alone.
     assert exact_pick({}, z, 3, [a], step=1) == ([], 200, True)
     print("exact self-check ok")
