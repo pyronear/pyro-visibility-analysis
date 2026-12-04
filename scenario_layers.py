@@ -284,6 +284,9 @@ def sites_for(spec, paths, config, zone):
             categories=categories, max_operateurs=max_operateurs)
         if not proven:
             print("   ⚠️  time limit hit: best list found, optimum not proven")
+        if len(names) < int(n):
+            print(f"   ⚠️  only {len(names)} of the {n} requested sites are available "
+                  f"under the cap")
         print(f"   → {100 * reached * _cell(paths) / zone.reference_km2:5.1f} % of "
               f"« {zone.name} » by {criterion}")
         return base + names, []

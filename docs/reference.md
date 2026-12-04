@@ -425,7 +425,7 @@ uv run python scenario_layers.py --region <region> --figer        # freeze rules
 **`"methode": "exact"`.** The greedy adds the best site at each step; for
 triangulation that misses pairs of middling sites that together beat the best
 one plus any other. The exact method solves the same question as an integer
-linear programme (HiGHS, via scipy) and proves the optimum, usually in under a
+linear programme (HiGHS, via scipy) and proves the optimum (to 0.01 %), usually in under a
 minute for a few dozen candidates; it honours `en_place`, `critere` and
 `max_operateurs`, not `cible_pct`. Zone cells seen by the same candidates are
 grouped, and a zone over 2 million cells is subsampled. On a test département

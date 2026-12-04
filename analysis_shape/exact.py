@@ -12,14 +12,14 @@ in scipy. It is the backup coverage problem of the location literature (Hogan
     x_i  = 1 if site i is picked (binary), sum x_i = N
     y1_k = group k seen by >= 1 camera:     y1_k <= b_k + sum_{i sees k} x_i
     y2_k = group k seen by >= 2 (binary): 2 y2_k <= b_k + sum_{i sees k} x_i
-    maximise  w . y_main + 0.01 w . y_other
+    maximise  w . y_main + w . y_other / (sum w + 1)
 
 A group k gathers the zone cells seen by exactly the same candidates with the
 same baseline count b_k (0, 1 or 2+): they are interchangeable, so one variable
 and a weight w_k (their number) replace them all. On a forest zone at 20 m,
 227 000 cells became about 6 000 groups and each N solved in under a minute.
-The other criterion breaks ties with a weight of 0.01, as coverage breaks the
-greedy's ties.
+The other criterion only breaks ties, as coverage breaks the greedy's ties: all
+its cells together weigh less than one cell of the main criterion.
 
 On a test département, 60 candidates, 12 to 20 sites added, triangulation of
 the zone came out 0 to 0.5 point above greedy plus swaps, each optimum proven.
@@ -54,7 +54,8 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
     zone grid. Returns (names, cells_reached, proven): names in candidate order;
     cells_reached under `criterion`, on the subsampled grid but scaled back to
     full-grid cells; proven is False when the time limit stopped the solver
-    before it could prove the optimum (the list is then the best found).
+    before it could prove the optimum to 0.01 % (the list is then the best
+    found). Fewer than n names come back when the cap allows fewer.
     `step` subsamples the grid (every step-th row and column); by default the
     smallest step keeping the zone under MAX_CELLS.
     """
@@ -68,11 +69,20 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
     zone = zone_mask[::step, ::step]
     names = list(candidates)
     n = min(int(n), len(names))
+    capped = max_operateurs is not None and categories is not None
+    if capped:
+        paid = np.array([categories.get(m) not in FREE_CATEGORIES for m in names], float)
+        # Asking for more sites than the cap allows would make the model
+        # infeasible: return fewer, as the greedy does.
+        n = min(n, int(len(names) - paid.sum()) + max_operateurs)
+    main = 1 if criterion == "couverture" else 2
 
     base = np.zeros(zone.shape, dtype=np.uint8)
     for mask in baseline_masks:
         base += mask[::step, ::step]
     base = np.minimum(base[zone], 2)
+    if n <= 0:
+        return [], int((base >= main).sum()) * step * step, True
 
     # One bit per candidate, per zone cell: 8× smaller than a boolean matrix.
     bits = np.zeros((int(zone.sum()), (len(names) + 7) // 8), dtype=np.uint8)
@@ -87,9 +97,9 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
     b = groups[:, 0].astype(float)
     k = len(groups)
 
-    main, other = (1, 2) if criterion == "couverture" else (2, 1)
-    w = weights / max(weights.sum(), 1)
-    gain = {main: w, other: 0.01 * w}
+    # Lexicographic: the other criterion, all cells together, weighs less than
+    # one cell of the main one, so it only ever breaks ties.
+    gain = {main: weights.astype(float), 3 - main: weights / (weights.sum() + 1)}
     nx = len(names)
     cost = -np.concatenate([np.zeros(nx), gain[1], gain[2]])
     A, eye, zero = csr_matrix(sees), identity(k, format="csr"), csr_matrix((k, k))
@@ -98,8 +108,7 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
         LinearConstraint(hstack([-A, zero, 2 * eye]), -np.inf, b),   # 2 y2 <= b + sum x
         LinearConstraint(np.r_[np.ones(nx), np.zeros(2 * k)][None], n, n),
     ]
-    if max_operateurs is not None and categories is not None:
-        paid = np.array([categories.get(m) not in FREE_CATEGORIES for m in names], float)
+    if capped:
         constraints.append(
             LinearConstraint(np.r_[paid, np.zeros(2 * k)][None], 0, max_operateurs))
 
@@ -114,9 +123,9 @@ def exact_pick(candidates, zone_mask, n, baseline_masks=(), criterion="couvertur
     # Cells left out above still count when the baseline alone reaches them.
     reached = (int(weights[counts >= main].sum())
                + int((base[~useful] >= main).sum())) * step * step
-    # status 0: optimal within mip_rel_gap; 1: time or iteration limit.
-    print(f"      exact: {k} cell groups, step {step}, "
-          f"{time.time() - start:.0f} s, {'proven optimal' if result.status == 0 else result.message}")
+    # status 0: optimal within mip_rel_gap (0.01 %); 1: time or iteration limit.
+    print(f"      exact: {k} cell groups, step {step}, {time.time() - start:.0f} s, "
+          f"{'optimal (to 0.01 %)' if result.status == 0 else result.message}")
     return picked, reached, result.status == 0
 
 
@@ -153,4 +162,18 @@ if __name__ == "__main__":
                     masks, zone, baseline, picks=3, criterion=criterion,
                     categories=cats, max_operateurs=cap)]
                 assert score(greedy, baseline, threshold) <= best
+    # The tie-break must never cost a cell of the main criterion: A and C see
+    # the same 200 cells, B one other cell; A+B covers 201, A+C only 200.
+    z = np.ones((1, 201), dtype=bool)
+    a, bb = z.copy(), z.copy()
+    a[0, 200] = False
+    bb[0, :200] = False
+    sel, reached, _ = exact_pick({"A": a, "B": bb, "C": a.copy()}, z, 2, step=1)
+    assert reached == 201 and "B" in sel, sel
+    # A cap leaving fewer selectable sites than asked returns fewer, no error.
+    sel, _, _ = exact_pick({"pub": a, "op": bb}, z, 2, categories={"pub": "public"},
+                           max_operateurs=0, step=1)
+    assert sel == ["pub"], sel
+    # An empty pool returns the baseline alone.
+    assert exact_pick({}, z, 3, [a], step=1) == ([], 200, True)
     print("exact self-check ok")
