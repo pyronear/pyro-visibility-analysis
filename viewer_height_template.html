@@ -1,0 +1,453 @@
+<!doctype html>
+<!-- Template filled by viewer_height.py, which replaces the DATA and LOGO
+     placeholders in the script with the region's data. Same look as
+     viewer_template.html. Labels are in French because the end client reads
+     them. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hauteur de fumée nécessaire · Pyronear</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  /* Pyronear palette, from the partnership brief. */
+  :root {
+    --ink: #1f2a2b; --muted: #5b6b6c; --teal: #06474a; --green: #25806f;
+    --amber: #f5a623; --rust: #c4532f; --mist: #eaf3f1; --line: #d9e8e5; --cream: #fbf6ee;
+  }
+  body { margin: 0; display: flex; height: 100vh; font: 13px/1.45 Inter, system-ui, sans-serif; color: var(--ink); }
+  /* The whole panel scrolls: it holds more controls than viewer_template.html. */
+  #side { width: 320px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: #fff;
+    overflow-y: auto; }
+  #side > section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  #map { flex: 1; }
+  header { padding: 14px 14px 10px; }
+  header img { height: 22px; display: block; margin-bottom: 10px; }
+  .eyebrow { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  h1 { font: 700 19px/1.2 Poppins, Inter, sans-serif; margin: 2px 0 4px; color: var(--ink); }
+  h1 em, .accent { font-style: normal; color: var(--green); }
+  .muted { color: var(--muted); font-size: 12px; }
+  #stats { margin: 0 14px 10px; padding: 10px 12px; border-radius: 10px; background: var(--teal); color: #fff; }
+  #stats .row { display: flex; gap: 14px; }
+  #stats .row > div { flex: 1; }
+  .stat { font: 700 24px/1.1 Poppins, Inter, sans-serif; color: var(--amber); }
+  #stats .label { font-size: 12px; color: #d9e8e5; }
+  #stats .muted { color: #a9c4c0; font-size: 11px; margin-top: 6px; }
+  select, input[type=search] { width: 100%; box-sizing: border-box; margin: 3px 0; padding: 5px 8px;
+    font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  button { margin: 3px 4px 3px 0; padding: 4px 12px; font: 600 12px Inter, sans-serif; color: var(--teal);
+    background: #fff; border: 1px solid var(--teal); border-radius: 999px; cursor: pointer; }
+  button:hover { background: var(--mist); }
+  label { cursor: pointer; }
+  input[type=checkbox], input[type=range] { accent-color: var(--green); }
+  #height-row { display: flex; align-items: baseline; justify-content: space-between; margin-top: 6px; }
+  #height-row b { font: 700 19px/1.1 Poppins, Inter, sans-serif; color: var(--teal); }
+  #height { width: 100%; margin: 2px 0 0; }
+  #curve { display: block; margin-top: 4px; }
+  #curve text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--muted); }
+  #probe { min-height: 74px; font-variant-numeric: tabular-nums; }
+  #probe div { display: flex; justify-content: space-between; gap: 8px; }
+  #probe div span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list { flex: 1 0 auto; padding: 4px 14px 10px; }
+  #list h3 { font-size: 10.5px; letter-spacing: .12em; margin: 10px 0 3px; text-transform: uppercase; color: var(--rust); }
+  #list label { display: flex; align-items: center; gap: 5px; padding: 2px 4px; border-radius: 4px; }
+  #list label:hover { background: var(--mist); }
+  #list label[hidden] { display: none; }
+  #list label span.name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list label span.seen { color: var(--muted); font-size: 11px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .legend { margin-top: 4px; line-height: 1.7; }
+  .legend i { display: inline-block; width: 12px; height: 12px; margin: 0 3px 0 6px; border-radius: 3px; vertical-align: -2px;
+    border: 1px solid #0001; box-sizing: border-box; }
+  .legend span { white-space: nowrap; }
+  .legend i { margin-left: 0; }
+  footer { padding: 10px 14px; background: var(--teal); color: #fff; font-size: 11.5px; }
+  footer b { font-family: Poppins, Inter, sans-serif; }
+  footer b span { color: var(--amber); }
+  footer a { color: #d9e8e5; text-decoration: none; }
+  .coverage { image-rendering: pixelated; }
+  .leaflet-container { font-family: Inter, system-ui, sans-serif; }
+  .leaflet-tooltip.site-label { background: #fffe; border: 0; box-shadow: none; padding: 0 4px; border-radius: 3px;
+    font-size: 11px; font-weight: 600; color: var(--teal); }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #fffd; z-index: 2000;
+    font: 600 16px Poppins, Inter, sans-serif; color: var(--teal); }
+  @media (max-width: 700px) { body { flex-direction: column; } #side { width: auto; height: 55vh; } }
+</style>
+</head>
+<body>
+<div id="side">
+  <header>
+    <img src="__LOGO__" alt="Pyronear">
+    <div class="eyebrow" id="eyebrow"></div>
+    <h1>Hauteur <em>de fumée nécessaire</em></h1>
+    <div class="muted" id="envelope"></div>
+  </header>
+  <div id="stats">
+    <div class="row">
+      <div><div class="stat" id="cov">–</div><div class="label">vu par 1 caméra ou plus</div></div>
+      <div><div class="stat" id="tri">–</div><div class="label">vu par 2 ou plus</div></div>
+    </div>
+    <div class="muted" id="counts"></div>
+  </div>
+  <section>
+    <select id="mode" aria-label="Affichage">
+      <option value="count">Ce qui est vu à une hauteur donnée</option>
+      <option value="cov">Hauteur nécessaire pour 1 caméra</option>
+      <option value="tri">Hauteur nécessaire pour 2 caméras</option>
+    </select>
+    <div id="height-row"><label for="height">Hauteur de la fumée</label><b id="height-value"></b></div>
+    <input type="range" id="height" min="0" max="150" step="1" value="25">
+    <svg id="curve" viewBox="0 0 292 132" width="100%" role="img"
+         aria-label="Part de la zone à portée vue selon la hauteur de la fumée"></svg>
+    <div><label>Opacité <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7"></label></div>
+    <div class="legend muted" id="legend"></div>
+  </section>
+  <section>
+    <div class="eyebrow">Sous le curseur</div>
+    <div id="probe" class="muted">Survolez la carte.</div>
+  </section>
+  <section>
+    <input type="search" id="filter" placeholder="Filtrer les sites…">
+    <button id="all">Tous</button><button id="none">Aucun</button><button id="deployed">En place</button>
+  </section>
+  <div id="list"></div>
+  <footer>
+    <b>Ensemble, <span>luttons contre les feux de forêt.</span></b><br>
+    <a href="https://pyronear.org">pyronear.org</a> · <a href="https://github.com/pyronear">github.com/pyronear</a>
+  </footer>
+</div>
+<div id="map"></div>
+<div id="loading">Chargement des hauteurs…</div>
+<script>
+const DATA = __DATA__;
+
+// Same categories and colours as viewer_template.html.
+const CATEGORIES = {
+  'en place': ['Caméras en place', '#06474a'],
+  'public': ['Sites publics', '#25806f'],
+  'reseau': ['Sites gestionnaires de réseau', '#7b61c4'],
+  'delegataire': ['Sites délégataires', '#f5a623'],
+  'operateur': ['Sites opérateurs', '#c4532f'],
+  'prive': ['Sites privés', '#c4532f'],
+};
+// Red, orange, green for 0, 1 and 2+ cameras, as in the coverage viewer.
+const SEEN = {0: '#c4532f', 1: '#f5a623', 2: '#25806f'};
+// Height needed, one hue from light (low smoke is enough) to dark.
+const CLASSES = [[0, '#dcefe9', 'dès la cime'], [10, '#a9d6c8', '1–10 m'], [25, '#6fb8a3', '10–25 m'],
+                 [50, '#2f8f7c', '25–50 m'], [100, '#136a63', '50–100 m'], [254, '#06353a', '> 100 m']];
+const ALONE = '#b8c2c2';   // in range of one camera only: no triangulation at any height
+const OUT = 255;           // out of range, in the rasters and in the grids below
+const G = DATA.grid;
+const N = G.width * G.height;
+const $ = id => document.getElementById(id);
+const fold = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const fmt = (v, d = 0) => v.toLocaleString('fr-FR', {maximumFractionDigits: d, minimumFractionDigits: d});
+
+// --- Map and basemaps ---------------------------------------------------
+const map = L.map('map', {preferCanvas: true});
+const geopf = (layer, format, style = 'normal') => L.tileLayer(
+  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
+  `&LAYER=${layer}&STYLE=${style}&TILEMATRIXSET=PM&FORMAT=${format}` +
+  '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+  {maxZoom: 19, attribution: '© IGN'});
+// Plan IGN by default, for the reason given in viewer_template.html: opened
+// from disk, the page gets « Access blocked » tiles from openstreetmap.org.
+const basemaps = {
+  'Plan IGN': geopf('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'),
+  'Photo aérienne': geopf('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'),
+  'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {maxZoom: 19, attribution: '© OpenStreetMap'}),
+};
+basemaps['Plan IGN'].addTo(map);
+map.fitBounds(G.bounds);
+
+// --- Heights: each site's window, decoded once --------------------------
+// A cell's ground area shrinks with latitude on a Mercator grid.
+const rowKm2 = new Float64Array(G.height);
+for (let r = 0; r < G.height; r++) {
+  const y = G.top - (r + 0.5) * G.res;
+  const lat = 2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2;
+  rowKm2[r] = (G.res * Math.cos(lat)) ** 2 / 1e6;
+}
+
+// Grayscale PNG: a pixel's value is the height in metres, OUT beyond the radius.
+async function decode(b64, w, h) {
+  const img = new Image();
+  img.src = 'data:image/png;base64,' + b64;
+  await img.decode();
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d', {willReadFrequently: true});
+  ctx.drawImage(img, 0, 0);
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = rgba[i * 4];
+  return out;
+}
+
+// Per cell, over the ticked sites: the smallest height (one camera sees a
+// smoke that high) and the second smallest (two do). The slider only
+// thresholds these two grids; they are rebuilt when the selection changes.
+const first = new Uint8Array(N), second = new Uint8Array(N);
+const selected = new Set();
+const byName = new Map(DATA.sites.map(s => [s.name, s]));
+let cumFirst = new Float64Array(OUT), cumSecond = new Float64Array(OUT), inRangeKm2 = 0;
+
+function combine() {
+  first.fill(OUT); second.fill(OUT);
+  for (const name of selected) {
+    const site = byName.get(name), [c0, r0, w, h] = site.window;
+    for (let r = 0; r < h; r++) {
+      const base = (r0 + r) * G.width + c0;
+      for (let c = 0; c < w; c++) {
+        const v = site.heights[r * w + c], i = base + c;
+        if (v < first[i]) { second[i] = first[i]; first[i] = v; }
+        else if (v < second[i]) second[i] = v;
+      }
+    }
+  }
+  // Ground km² needing at most each height, for the figures and the curve.
+  const a = new Float64Array(OUT + 1), b = new Float64Array(OUT + 1);
+  for (let r = 0, i = 0; r < G.height; r++) {
+    const km2 = rowKm2[r];
+    for (let c = 0; c < G.width; c++, i++) { a[first[i]] += km2; b[second[i]] += km2; }
+  }
+  for (let v = 0, x = 0, y = 0; v < OUT; v++) { cumFirst[v] = x += a[v]; cumSecond[v] = y += b[v]; }
+  inRangeKm2 = cumFirst[OUT - 1];
+}
+
+// --- Overlay ------------------------------------------------------------
+// Leaflet's ImageOverlay only takes an <img>. Handing it the canvas itself
+// spares a PNG encoding per slider step.
+const CanvasOverlay = L.ImageOverlay.extend({
+  _initImage() {
+    const el = this._image = this._url;
+    el.classList.add('leaflet-image-layer', 'coverage');
+    if (this._zoomAnimated) el.classList.add('leaflet-zoom-animated');
+  },
+});
+const canvas = document.createElement('canvas');
+canvas.width = G.width; canvas.height = G.height;
+const ctx = canvas.getContext('2d');
+const image = ctx.createImageData(G.width, G.height);
+const pixels = new Uint32Array(image.data.buffer);
+const overlay = new CanvasOverlay(canvas, G.bounds, {opacity: 0.7}).addTo(map);
+
+// ImageData bytes are R, G, B, A: little-endian ABGR as one integer.
+const abgr = hex => {
+  const n = parseInt(hex.slice(1), 16);
+  return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0;
+};
+const classColor = new Uint32Array(OUT);
+for (let v = 0, k = 0; v < OUT; v++) {
+  while (v > CLASSES[k][0]) k++;
+  classColor[v] = abgr(CLASSES[k][1]);
+}
+
+let H = 25, queued = false;
+function draw() {
+  queued = false;
+  const mode = $('mode').value;
+  if (mode === 'count') {
+    const none = abgr(SEEN[0]), one = abgr(SEEN[1]), two = abgr(SEEN[2]);
+    for (let i = 0; i < N; i++)
+      pixels[i] = first[i] === OUT ? 0 : second[i] <= H ? two : first[i] <= H ? one : none;
+  } else {
+    const grid = mode === 'cov' ? first : second, alone = abgr(ALONE);
+    for (let i = 0; i < N; i++)
+      pixels[i] = first[i] === OUT ? 0 : grid[i] === OUT ? alone : classColor[grid[i]];
+  }
+  ctx.putImageData(image, 0, 0);
+}
+const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+
+function legend() {
+  const mode = $('mode').value;
+  const items = mode === 'count'
+    ? [[SEEN[2], '2 caméras ou plus'], [SEEN[1], '1 caméra'], [SEEN[0], 'à portée, masqué à cette hauteur']]
+    : [...CLASSES.map(c => [c[1], c[2]]), ...(mode === 'tri' ? [[ALONE, 'une seule caméra à portée']] : [])];
+  $('legend').replaceChildren(...items.flatMap(([color, text]) => {
+    const item = document.createElement('span'), swatch = document.createElement('i');
+    swatch.style.background = color;
+    item.append(swatch, text);
+    return [item, ' '];
+  }));
+}
+
+// --- Figures and curve --------------------------------------------------
+const share = cum => inRangeKm2 ? 100 * cum[H] / inRangeKm2 : 0;
+function figures() {
+  $('height-value').textContent = H + ' m';
+  $('cov').textContent = inRangeKm2 ? fmt(share(cumFirst)) + ' %' : '–';
+  $('tri').textContent = inRangeKm2 ? fmt(share(cumSecond)) + ' %' : '–';
+  $('counts').textContent = `${selected.size} site(s) · part des ${fmt(inRangeKm2)} km² à portée ` +
+    `(rayon ${fmt(DATA.radius_m / 1000)} km) · approx. à ${G.res} m`;
+
+  // Both criteria against the same total, on one axis.
+  const max = +$('height').max, X = v => 26 + v / max * 240, Y = p => 112 - p * 1.0;
+  const line = cum => Array.from({length: max + 1}, (_, v) =>
+    `${X(v).toFixed(1)},${Y(inRangeKm2 ? 100 * cum[v] / inRangeKm2 : 0).toFixed(1)}`).join(' ');
+  const el = (tag, attrs, text) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const parts = [];
+  for (const p of [0, 50, 100]) {
+    parts.push(el('line', {x1: 26, x2: 266, y1: Y(p), y2: Y(p), stroke: '#d9e8e5'}));
+    parts.push(el('text', {x: 22, y: Y(p) + 3.5, 'text-anchor': 'end'}, p));
+  }
+  for (const v of [0, 50, 100, 150].filter(v => v <= max))
+    parts.push(el('text', {x: X(v), y: 126, 'text-anchor': 'middle'}, v + ' m'));
+  parts.push(el('line', {x1: X(H), x2: X(H), y1: 12, y2: 112, stroke: '#1f2a2b', 'stroke-dasharray': '3 3'}));
+  for (const [cum, color, name] of [[cumFirst, '#06474a', '≥ 1'], [cumSecond, '#c4532f', '≥ 2']]) {
+    parts.push(el('polyline', {points: line(cum), fill: 'none', stroke: color, 'stroke-width': 2}));
+    parts.push(el('circle', {cx: X(H), cy: Y(share(cum)), r: 4, fill: color, stroke: '#fff', 'stroke-width': 2}));
+    parts.push(el('text', {x: 270, y: Y(inRangeKm2 ? 100 * cum[max] / inRangeKm2 : 0) + 3.5}, name));
+  }
+  parts.push(el('text', {x: 26, y: 8}, '% de la zone à portée, par nombre de caméras'));
+  $('curve').replaceChildren(...parts);
+}
+
+// --- Under the cursor ---------------------------------------------------
+const metres = v => v >= OUT - 1 ? `> ${OUT - 2} m` : v + ' m';
+function probe(e) {
+  const x = 6378137 * e.latlng.lng * Math.PI / 180;
+  const y = 6378137 * Math.log(Math.tan(Math.PI / 4 + e.latlng.lat * Math.PI / 360));
+  const col = Math.floor((x - G.left) / G.res), row = Math.floor((G.top - y) / G.res);
+  const inGrid = col >= 0 && row >= 0 && col < G.width && row < G.height;
+  const i = row * G.width + col;
+  if (!inGrid || first[i] === OUT) { $('probe').textContent = 'Hors de portée des sites cochés.'; return; }
+  const near = [];
+  for (const name of selected) {
+    const site = byName.get(name), [c0, r0, w, h] = site.window;
+    if (col < c0 || row < r0 || col >= c0 + w || row >= r0 + h) continue;
+    const v = site.heights[(row - r0) * w + col - c0];
+    if (v !== OUT) near.push([v, name]);
+  }
+  near.sort((a, b) => a[0] - b[0]);
+  const line = (label, value, strong) => {
+    const div = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = label; b.textContent = value;
+    if (strong) div.style.color = 'var(--ink)';
+    div.append(a, b);
+    return div;
+  };
+  $('probe').replaceChildren(
+    line('Pour 1 caméra', metres(first[i]), true),
+    line('Pour 2 caméras', second[i] === OUT ? 'une seule à portée' : metres(second[i]), true),
+    ...near.slice(0, 5).map(([v, name]) => line(name, metres(v))),
+    ...(near.length > 5 ? [line(`et ${near.length - 5} autre(s) site(s)`, '')] : []));
+}
+
+// --- Sites: markers and side list ---------------------------------------
+const markers = new Map();
+const LABEL = {permanent: true, direction: 'right', offset: [8, 0], className: 'site-label'};
+const sitesLayer = L.layerGroup().addTo(map);
+
+function refresh() {
+  combine();
+  figures();
+  redraw();
+  // A ticked site is drawn full with its name always shown; an unticked one
+  // hollow, named on hover only.
+  for (const [name, m] of markers) {
+    const on = selected.has(name);
+    m.setStyle({weight: on ? 3 : 2, color: on ? '#1f2a2b' : '#8a9a9b', fillOpacity: on ? 1 : 0.15});
+    m.setRadius(on ? 8 : 6);
+    if (m.getTooltip().options.permanent !== on) {
+      m.unbindTooltip().bindTooltip(name, on ? LABEL : {});
+      if (on) m.openTooltip();
+    }
+  }
+  for (const box of document.querySelectorAll('#list input')) box.checked = selected.has(box.value);
+}
+
+function setSelection(names) {
+  selected.clear();
+  for (const n of names) selected.add(n);
+  refresh();
+}
+
+function toggle(name) {
+  selected.has(name) ? selected.delete(name) : selected.add(name);
+  refresh();
+}
+
+function buildList() {
+  const groups = {};
+  for (const s of DATA.sites) (groups[s.category] ||= []).push(s);
+  const order = [...Object.keys(CATEGORIES), ...Object.keys(groups)];
+  for (const cat of new Set(order)) {
+    if (!groups[cat]) continue;
+    const [label, color] = CATEGORIES[cat] || [cat, '#888'];
+    const h = document.createElement('h3');
+    h.textContent = `${label} (${groups[cat].length})`;
+    $('list').append(h);
+    for (const s of groups[cat].sort((a, b) => a.name.localeCompare(b.name))) {
+      const row = document.createElement('label');
+      row.dataset.name = fold(s.name);
+      const box = document.createElement('input');
+      box.type = 'checkbox'; box.value = s.name;
+      box.addEventListener('change', () => toggle(s.name));
+      const dot = document.createElement('span');
+      dot.className = 'dot'; dot.style.background = color;
+      const name = document.createElement('span');
+      name.className = 'name'; name.textContent = name.title = s.name;
+      const mast = document.createElement('span');
+      mast.className = 'seen';
+      if (s.height != null) mast.textContent = fmt(s.height) + ' m';
+      mast.title = 'Hauteur de la caméra au-dessus du sol';
+      name.addEventListener('click', e => { e.preventDefault(); map.panTo([s.lat, s.lon]); });
+      row.append(box, dot, name, mast);
+      $('list').append(row);
+
+      const m = L.circleMarker([s.lat, s.lon], {radius: 6, fillColor: color, fillOpacity: 1,
+                                                color: '#fff', weight: 1})
+        .bindTooltip(s.name)
+        .on('click', () => toggle(s.name))
+        .addTo(sitesLayer);
+      markers.set(s.name, m);
+    }
+  }
+}
+
+// --- Start --------------------------------------------------------------
+(async () => {
+  $('eyebrow').textContent = `Étude de couverture · ${DATA.region}`;
+  $('envelope').textContent = 'Hauteur comptée au-dessus du couvert (cime des arbres, toits), ' +
+    (DATA.earth_curvature ? 'courbure terrestre comprise.' : 'sans courbure terrestre.');
+  for (const s of DATA.sites) s.heights = await decode(s.png, s.window[2], s.window[3]);
+
+  L.control.layers(basemaps, {'Hauteur': overlay, 'Sites': sitesLayer}).addTo(map);
+  const frame = L.latLngBounds(DATA.sites.map(s => [s.lat, s.lon]));
+  map.fitBounds(frame.pad(0.6));
+
+  const deployed = () => DATA.sites.filter(s => s.deployed).map(s => s.name);
+  $('all').onclick = () => setSelection(DATA.sites.map(s => s.name));
+  $('none').onclick = () => setSelection([]);
+  $('deployed').onclick = () => setSelection(deployed());
+  $('deployed').hidden = !deployed().length;
+  $('mode').onchange = () => { legend(); redraw(); };
+  $('height').oninput = e => { H = +e.target.value; figures(); if ($('mode').value === 'count') redraw(); };
+  $('opacity').oninput = e => overlay.setOpacity(+e.target.value);
+  $('filter').oninput = e => {
+    const q = fold(e.target.value);
+    for (const row of document.querySelectorAll('#list label')) row.hidden = !row.dataset.name.includes(q);
+  };
+  map.on('mousemove', probe);
+
+  buildList();
+  legend();
+  const start = deployed();
+  setSelection(start.length ? start : DATA.sites.map(s => s.name));
+  $('loading').remove();
+})();
+</script>
+</body>
+</html>

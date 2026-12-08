@@ -19,6 +19,7 @@ PROJECT ?=
 LIGHT_DEM ?= 50
 NAME    ?=
 RES     ?= 100
+HEIGHT_RES ?= 50
 POINT   ?=
 ONF     ?=
 SOURCE  ?=
@@ -29,7 +30,7 @@ R := $(if $(REGION),--region $(REGION))
 
 .DEFAULT_GOAL := help
 .PHONY: help gdal-check anfr zone candidates audit dem viewsheds summary prioritise scenarios \
-        scenarios-md viewer package analyse
+        scenarios-md viewer min-height viewer-height package analyse
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -78,6 +79,12 @@ scenarios-md: ## docs/scenarios-<region>.md
 
 viewer: ## Self-contained HTML page: sites, zone, viewsheds, scenarios (RES metres)
 	$(PY) viewer.py $(R) --res $(RES)
+
+min-height: ## Height a target must reach to be seen, per site (every target height in one run)
+	$(PY) compute_viewsheds.py $(R) --min-height
+
+viewer-height: ## Self-contained HTML page: coverage at any target height (HEIGHT_RES metres)
+	$(PY) viewer_height.py $(R) --res $(HEIGHT_RES)
 
 package: ## Deliverable zip of PROJECT, with a light DEM (LIGHT_DEM metres)
 	@test -n "$(PROJECT)" || { echo "❌ PROJECT=<project>.qgz is required"; exit 1; }

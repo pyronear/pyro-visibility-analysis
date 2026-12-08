@@ -202,6 +202,20 @@ cameras see each cell — and exports as GeoJSON. Figures in the page are counte
 `RES` and approximate (within 0.3 point of the exact ones on a 418-site
 region); a scenario's exact figures are shown next to them.
 
+### 8c. [Terminal] Optional: every target height at once — `viewer_height.py`
+
+```bash
+make min-height REGION=<region>      # one more run per site, ~20 MB each at 5 m
+make viewer-height REGION=<region>   # HEIGHT_RES=30 for a sharper, heavier page
+```
+
+Rather than one folder per `TARGET_HEIGHT_M`, `make min-height` computes for
+each cell the height a smoke must reach to be seen, and
+`data/<region>/output/viewer_height.html` puts a slider on it: coverage and
+triangulation of the ticked sites at any target height, and the height each
+site needs under the cursor. Its percentages are shares of the area within
+range of those sites, not of the zone of interest.
+
 ### 9. [Terminal] Package the deliverable
 
 ```bash
@@ -314,6 +328,8 @@ see [docs/reference.md](docs/reference.md).
 ├── build_qgis_project.py  # [QGIS] project assembly
 ├── viewer.py              # [Terminal] the same layers as one HTML page
 ├── viewer_template.html   #   the page viewer.py fills
+├── viewer_height.py       # [Terminal] coverage at any target height, one HTML page
+├── viewer_height_template.html
 ├── *.py                   # [Terminal] the other scripts, see Reference
 ├── experiments/           # [Terminal] DEM download, gap filling, downsampling, mast flattening
 ├── analysis_shape/        # modules imported by the scripts

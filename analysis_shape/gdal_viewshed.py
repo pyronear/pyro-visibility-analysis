@@ -36,6 +36,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 GDAL_IMAGE = "ghcr.io/osgeo/gdal:ubuntu-small-3.13.3"
 MIN_GDAL_VERSION = (3, 13)
 ENGINE = "gdal_viewshed"
+# In a min-height raster: beyond the radius, and its nodata. 254 therefore
+# reads « 254 m or more ».
+OUT_OF_RANGE = 255
+STRIP_ROWS = 512
 
 # Viewsheds found without a run.json, or with one that names no engine, were
 # computed by the QGIS plugin before this module existed.
@@ -113,6 +117,27 @@ def curvature_coefficient(earth_curvature, refraction):
     return 1.0 - refraction if earth_curvature else 0.0
 
 
+def _run(prefix, dem_path, window_file, x, y, obs_height, radius,
+         curvature_coeff, *mode):
+    """One `gdal_viewshed` call on the DEM within the radius of a site."""
+    # Absolute paths: the container's working directory is not the repository.
+    dem_path = os.path.realpath(dem_path)
+    if not dem_path.startswith(ROOT + os.sep):
+        raise SystemExit(f"❌ {dem_path} is outside the repository, which is "
+                         f"all the GDAL container can see. Copy the DEM into "
+                         f"data/ rather than linking to it from elsewhere.")
+    result = subprocess.run(
+        [*prefix, "-q",
+         "-ox", f"{x:.2f}", "-oy", f"{y:.2f}", "-oz", f"{obs_height:.3f}",
+         "-md", f"{radius}", "-cc", f"{curvature_coeff}", *mode,
+         "-of", "GTiff", dem_path, window_file],
+        capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"gdal_viewshed failed for {os.path.basename(window_file)}: "
+                           f"{(result.stderr or result.stdout).strip()}")
+    return dem_path
+
+
 def compute_viewshed(prefix, dem_path, output_file, x, y, obs_height,
                      target_height, radius, curvature_coeff):
     """Viewshed of one site, written as a 0/1 mask on the full DEM grid.
@@ -120,29 +145,61 @@ def compute_viewshed(prefix, dem_path, output_file, x, y, obs_height,
     Written under a temporary name and renamed at the end, so that an
     interrupted run never leaves a file the next run would skip as done.
     """
-    # Absolute paths: the container's working directory is not the repository.
-    dem_path = os.path.realpath(dem_path)
     output_file = os.path.abspath(output_file)
-    if not dem_path.startswith(ROOT + os.sep):
-        raise SystemExit(f"❌ {dem_path} is outside the repository, which is "
-                         f"all the GDAL container can see. Copy the DEM into "
-                         f"data/ rather than linking to it from elsewhere.")
     # No .tif extension: a file left behind by a crash must not be picked up
     # by the scripts that glob viewsheds_geotiff/*.tif.
     window_file = f"{output_file}.window"
-    result = subprocess.run(
-        [*prefix, "-q",
-         "-ox", f"{x:.2f}", "-oy", f"{y:.2f}",
-         "-oz", f"{obs_height:.3f}", "-tz", f"{target_height}",
-         "-md", f"{radius}", "-cc", f"{curvature_coeff}",
-         "-vv", "1", "-iv", "0", "-ov", "0", "-of", "GTiff",
-         dem_path, window_file],
-        capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"gdal_viewshed failed for {os.path.basename(output_file)}: "
-                           f"{(result.stderr or result.stdout).strip()}")
     try:
+        dem_path = _run(prefix, dem_path, window_file, x, y, obs_height, radius,
+                        curvature_coeff, "-tz", f"{target_height}",
+                        "-vv", "1", "-iv", "0", "-ov", "0")
         _place_on_grid(window_file, dem_path, f"{output_file}.part")
+        os.replace(f"{output_file}.part", output_file)
+    finally:
+        for leftover in (window_file, f"{output_file}.part"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+
+
+def to_whole_metres(height, transform, x, y, radius):
+    """Float heights → uint8 metres, OUT_OF_RANGE beyond the radius.
+
+    Rounded up, so that `raster <= T` is the viewshed at a whole target height
+    T. GDAL fills the corners of its square window with 0, which would read as
+    « visible from the ground »: the distance decides instead.
+    """
+    rows, cols = np.ogrid[:height.shape[0], :height.shape[1]]
+    distance = np.hypot(transform.c + (cols + 0.5) * transform.a - x,
+                        transform.f + (rows + 0.5) * transform.e - y)
+    metres = np.clip(np.ceil(height), 0, OUT_OF_RANGE - 1)
+    return np.where(distance <= radius, metres, OUT_OF_RANGE).astype(np.uint8)
+
+
+def compute_min_height(prefix, dem_path, output_file, x, y, obs_height,
+                       radius, curvature_coeff):
+    """Height a target must reach above the DEM surface to be seen from a site.
+
+    One run of GDAL's `-om GROUND` mode answers every target height at once:
+    thresholding the result at T gives the viewshed at T. Kept on the window
+    around the site, in whole metres (uint8, OUT_OF_RANGE as nodata) — GDAL's
+    own float64 output is ~500 MB per site at 5 m.
+    """
+    output_file = os.path.abspath(output_file)
+    window_file = f"{output_file}.window"
+    try:
+        _run(prefix, dem_path, window_file, x, y, obs_height, radius,
+             curvature_coeff, "-om", "GROUND")
+        profile = {**BINARY_PROFILE, "zlevel": 6, "nodata": OUT_OF_RANGE}
+        with rasterio.open(window_file) as src, rasterio.open(
+                f"{output_file}.part", "w", **profile, width=src.width,
+                height=src.height, transform=src.transform, crs=src.crs) as dst:
+            # By strips: whole, the float64 window and its temporaries are
+            # ~2 GB per site at 5 m, times the sites computed in parallel.
+            for row in range(0, src.height, STRIP_ROWS):
+                strip = Window(0, row, src.width, min(STRIP_ROWS, src.height - row))
+                dst.write(to_whole_metres(src.read(1, window=strip),
+                                          src.window_transform(strip), x, y, radius),
+                          1, window=strip)
         os.replace(f"{output_file}.part", output_file)
     finally:
         for leftover in (window_file, f"{output_file}.part"):
@@ -231,6 +288,11 @@ def check_run_metadata(output_dir, viewsheds_dir, envelope):
 
 
 if __name__ == "__main__":
+    # Self-check of the rounding: up, capped, and out of range past the radius.
+    from rasterio.transform import from_origin
+    _m = to_whole_metres(np.array([[-0.5, 24.2, 400.0, 3.0]]),
+                         from_origin(0, 1, 1, 1), 0.5, 0.5, 2.5)
+    assert _m.tolist() == [[0, 25, 254, OUT_OF_RANGE]], _m
     # `make gdal-check`: which gdal_viewshed would run, and its version.
     with gdal_viewshed_command() as (prefix, version):
         print(f"gdal_viewshed: {' '.join(prefix)} → GDAL {version}")

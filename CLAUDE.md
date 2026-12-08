@@ -53,13 +53,14 @@ standalone scripts reset PROJ/GDAL paths that QGIS depends on (see Pitfalls).
 | `experiments/fill_dem_gaps.py` | terminal | fill Lidar HD holes in a surface model |
 | `experiments/downsample_dem.py` | terminal | aggregate a DEM (`max` for a surface model) |
 | `experiments/flatten_mast.py` | terminal | remove the camera's own mast from the surface model |
-| `compute_viewsheds.py` | terminal | compute the viewsheds, `output.csv`, the union |
+| `compute_viewsheds.py` | terminal | compute the viewsheds, `output.csv`, the union; `--min-height`: the target height needed per cell |
 | `summary.py` | terminal | areas, ranking, union, share per zone |
 | `prioritise_sites.py` | terminal | zones of interest, marginal gain, greedy ranking |
 | `scenario_layers.py` | terminal | per-scenario camera-count rasters |
 | `build_qgis_project.py` | **QGIS console** | assemble the full QGIS project |
 | `make_scenarios_md.py` | terminal | `docs/scenarios-<region>.md` |
 | `viewer.py` | terminal | `output/viewer.html`, the same layers without QGIS |
+| `viewer_height.py` | terminal | `output/viewer_height.html`, coverage at any target height (slider) |
 | `package_project.py` | terminal | deliverable zip with relative paths |
 | `analysis_shape/config_loader.py` | imported | load `config.py` by path, not via `sys.path` |
 | `analysis_shape/gdal_viewshed.py` | imported | `gdal_viewshed` in Docker or native, `run.json` guard |
@@ -285,6 +286,17 @@ the viewshed at r, so computing wide once gives every smaller radius.
 **`TARGET_HEIGHT` is the most sensitive parameter.** It moves coverage far
 more than the radius does; a longer radius mostly buys triangulation (more
 cameras on the same ground) once the zone is already in range.
+
+**One run for every target height.** `gdal_viewshed -om GROUND` returns, per
+cell, the height a target must reach above the surface to be seen; `raster <=
+T` is then the viewshed at target height T (four sites at 25 m: ≥ 99.98 % of
+cells identical). `compute_viewsheds.py --min-height` stores it per site in
+`output/min_height/` — uint8 metres rounded up, on the site's window, 255 =
+nodata = beyond the radius — and `viewer_height.py` thresholds it in the
+browser. Over several sites the smallest value is the coverage height, the
+second smallest the triangulation height. ⚠️ Unlike a visibility mask, this
+raster *has* a nodata: 0 means « seen from the surface », not « no data ».
+The rest of the chain still reads the masks at `TARGET_HEIGHT_M`.
 
 **Zones of interest, not raw area.** Raw km² ranks candidates very
 differently from km² of what matters. `zones.py` rasterises a named zone onto
