@@ -18,9 +18,16 @@ config.py and is recorded in `output/run.json`. Viewsheds already on disk are
 skipped, which makes adding sites cheap — and is why a folder computed with
 other settings is refused rather than completed.
 
+With `--min-height`, the same sites are computed once more in another mode:
+for each cell, the height a target must reach above the surface to be seen
+(`output/min_height/minheight_<Name>.tif`, whole metres, 255 = out of range).
+Thresholding it at T gives the viewshed at target height T, so one run answers
+every target height. The masks, output.csv and the union are left alone.
+
 Usage:
     make viewsheds REGION=<region>
-    uv run python compute_viewsheds.py --region <region> [--workers N]
+    make min-height REGION=<region>
+    uv run python compute_viewsheds.py --region <region> [--workers N] [--min-height]
 """
 
 import argparse
@@ -39,8 +46,8 @@ from pyproj import Transformer  # noqa: E402
 from analysis_shape.area_analysis import covered_surface  # noqa: E402
 from analysis_shape.config_loader import load_config  # noqa: E402
 from analysis_shape.gdal_viewshed import (  # noqa: E402
-    ENGINE, check_run_metadata, compute_viewshed, curvature_coefficient,
-    gdal_viewshed_command,
+    ENGINE, check_run_metadata, compute_min_height, compute_viewshed,
+    curvature_coefficient, gdal_viewshed_command,
 )
 from analysis_shape.names import site_name  # noqa: E402
 from analysis_shape.terrain import (  # noqa: E402
@@ -62,6 +69,9 @@ def main():
     parser.add_argument("--region", default=config.REGION)
     parser.add_argument("--workers", type=int, default=os.cpu_count(),
                         help="sites computed in parallel (default: all cores)")
+    parser.add_argument("--min-height", action="store_true",
+                        help="compute, per cell, the target height needed to "
+                             "be seen, instead of the masks at TARGET_HEIGHT_M")
     args = parser.parse_args()
 
     region_dir = os.path.join("data", args.region)
@@ -73,16 +83,22 @@ def main():
     for path in (csv_path, dem_path):
         if not os.path.exists(path):
             raise SystemExit(f"❌ {path} not found")
-    os.makedirs(viewsheds_dir, exist_ok=True)
-    os.makedirs(fusion_dir, exist_ok=True)
-
     radius = config.VIEWSHED_RADIUS_M
     target_height = config.TARGET_HEIGHT_M
+    prefix_name = "viewshed"
+    if args.min_height:
+        # Its own folder and run.json: another output, with no target height.
+        output_dir = viewsheds_dir = os.path.join(output_dir, "min_height")
+        target_height, prefix_name = None, "minheight"
+    else:
+        os.makedirs(fusion_dir, exist_ok=True)
+    os.makedirs(viewsheds_dir, exist_ok=True)
+
     earth_curvature = getattr(config, "EARTH_CURVATURE", True)
     refraction = getattr(config, "REFRACTION", 0.13)
     curvature_coeff = curvature_coefficient(earth_curvature, refraction)
     print(f"▶ REGION = {args.region}, RADIUS = {radius} m, "
-          f"TARGET_HEIGHT = {target_height} m, "
+          f"TARGET_HEIGHT = {'every height' if args.min_height else f'{target_height} m'}, "
           f"curvature {'on (refraction ' + str(refraction) + ')' if earth_curvature else 'off'}")
 
     # Checked before anything else, even with nothing left to compute: a
@@ -127,7 +143,7 @@ def main():
             raise SystemExit(f"❌ {name}: the DEM has no data at the site. "
                              f"Fill the hole (experiments/fill_dem_gaps.py) or "
                              f"check the coordinates.")
-        output_file = os.path.join(viewsheds_dir, f"viewshed_{name}.tif")
+        output_file = os.path.join(viewsheds_dir, f"{prefix_name}_{name}.tif")
         if os.path.exists(output_file):
             continue
         height = float(row["Height"]) if row["Height"] else DEFAULT_HEIGHT
@@ -147,8 +163,12 @@ def main():
 
             def work(job):
                 name, output_file, x, y, obs = job
-                compute_viewshed(prefix, dem_path, output_file, x, y, obs,
-                                 target_height, radius, curvature_coeff)
+                if args.min_height:
+                    compute_min_height(prefix, dem_path, output_file, x, y, obs,
+                                       radius, curvature_coeff)
+                else:
+                    compute_viewshed(prefix, dem_path, output_file, x, y, obs,
+                                     target_height, radius, curvature_coeff)
                 return name
 
             start = time.perf_counter()
@@ -163,6 +183,9 @@ def main():
                     raise
             print(f"   {len(jobs)} viewsheds in {time.perf_counter() - start:.0f} s")
 
+    if args.min_height:
+        print(f"✅ {len(sites)} min-height rasters → {viewsheds_dir}")
+        return
     surfaces = covered_surface(viewsheds_dir, fusion_dir, csv_path)
     write_output_csv(os.path.join(output_dir, "output.csv"), surfaces)
     print(f"✅ {len(surfaces)} viewsheds → {viewsheds_dir}")
