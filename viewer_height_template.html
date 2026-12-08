@@ -421,7 +421,7 @@ function buildList() {
 (async () => {
   $('eyebrow').textContent = `Étude de couverture · ${DATA.region}`;
   $('envelope').textContent = 'Hauteur comptée au-dessus du couvert (cime des arbres, toits), ' +
-    'courbure terrestre comprise.';
+    (DATA.earth_curvature ? 'courbure terrestre comprise.' : 'sans courbure terrestre.');
   for (const s of DATA.sites) s.heights = await decode(s.png, s.window[2], s.window[3]);
 
   L.control.layers(basemaps, {'Hauteur': overlay, 'Sites': sitesLayer}).addTo(map);

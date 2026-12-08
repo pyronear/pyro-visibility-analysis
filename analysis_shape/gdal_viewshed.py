@@ -39,6 +39,7 @@ ENGINE = "gdal_viewshed"
 # In a min-height raster: beyond the radius, and its nodata. 254 therefore
 # reads « 254 m or more ».
 OUT_OF_RANGE = 255
+STRIP_ROWS = 512
 
 # Viewsheds found without a run.json, or with one that names no engine, were
 # computed by the QGIS plugin before this module existed.
@@ -188,13 +189,17 @@ def compute_min_height(prefix, dem_path, output_file, x, y, obs_height,
     try:
         _run(prefix, dem_path, window_file, x, y, obs_height, radius,
              curvature_coeff, "-om", "GROUND")
-        with rasterio.open(window_file) as src:
-            metres = to_whole_metres(src.read(1), src.transform, x, y, radius)
-            meta = {"width": src.width, "height": src.height,
-                    "transform": src.transform, "crs": src.crs}
         profile = {**BINARY_PROFILE, "zlevel": 6, "nodata": OUT_OF_RANGE}
-        with rasterio.open(f"{output_file}.part", "w", **profile, **meta) as dst:
-            dst.write(metres, 1)
+        with rasterio.open(window_file) as src, rasterio.open(
+                f"{output_file}.part", "w", **profile, width=src.width,
+                height=src.height, transform=src.transform, crs=src.crs) as dst:
+            # By strips: whole, the float64 window and its temporaries are
+            # ~2 GB per site at 5 m, times the sites computed in parallel.
+            for row in range(0, src.height, STRIP_ROWS):
+                strip = Window(0, row, src.width, min(STRIP_ROWS, src.height - row))
+                dst.write(to_whole_metres(src.read(1, window=strip),
+                                          src.window_transform(strip), x, y, radius),
+                          1, window=strip)
         os.replace(f"{output_file}.part", output_file)
     finally:
         for leftover in (window_file, f"{output_file}.part"):

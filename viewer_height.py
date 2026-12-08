@@ -37,6 +37,7 @@ from rasterio.windows import Window  # noqa: E402
 
 from config import REGION  # noqa: E402
 from analysis_shape.gdal_viewshed import OUT_OF_RANGE  # noqa: E402
+from analysis_shape.names import site_name  # noqa: E402
 from summary import detection_radius  # noqa: E402
 from viewer import (  # noqa: E402
     LOGO, WEB, png_b64, read_sites, shared_grid, site_window,
@@ -68,12 +69,17 @@ def main():
     args = parser.parse_args()
 
     heights_dir = os.path.join("data", args.region, "output", "min_height")
-    paths = {os.path.splitext(os.path.basename(path))[0][len(PREFIX):]: path
+    # site_name(): macOS hands file names back in NFD, sites.csv is NFC.
+    paths = {site_name(os.path.splitext(os.path.basename(path))[0][len(PREFIX):]): path
              for path in sorted(glob.glob(os.path.join(heights_dir, f"{PREFIX}*.tif")))}
     if not paths:
         raise SystemExit(f"❌ no min-height raster in {heights_dir}/ — run "
                          f"compute_viewsheds.py --min-height first")
     radius = detection_radius(heights_dir)[0]
+    # The page says what the rasters were computed with, not what config.py
+    # holds today.
+    with open(os.path.join(heights_dir, "run.json"), encoding="utf-8") as handle:
+        earth_curvature = json.load(handle)["earth_curvature"]
     sites = read_sites([args.region])
 
     grid = shared_grid(paths.values(), args.res)
@@ -98,6 +104,7 @@ def main():
     data = {
         "region": args.region,
         "radius_m": radius,
+        "earth_curvature": earth_curvature,
         "grid": {"left": left, "top": top, "res": args.res,
                  "width": width, "height": height,
                  "bounds": [[south, west], [north, east]]},
