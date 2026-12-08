@@ -461,6 +461,46 @@ Copies exactly the files the project references, with relative paths.
 `--light-dem M` ships the DEM coarsened to M metres (it only serves as a
 hillshade); `--skip-viewsheds` leaves the individual viewsheds out.
 
+### `compute_viewsheds.py --min-height` — every target height in one run
+
+```bash
+make min-height REGION=<region>
+uv run python compute_viewsheds.py --region <region> --min-height [--workers N]
+```
+
+Instead of « seen or not at `TARGET_HEIGHT_M` », `gdal_viewshed -om GROUND`
+gives, for each cell, the height a target must reach above the surface to be
+seen from the site. Thresholding that raster at T *is* the viewshed at target
+height T (checked on four sites at 25 m: 99.98 % of cells or more), so one run
+replaces one folder per target height. Same observer height, radius and
+curvature as the masks; about a third slower than one mask.
+
+One file per site in `output/min_height/`, `minheight_<Name>.tif`: whole
+metres rounded up (uint8, DEFLATE), on the window around the site rather than
+the full DEM grid. 255 is its nodata and means « beyond the radius »; 254
+reads « 254 m or more ». ~20 MB per site at 5 m and 20 km. The folder has its
+own `run.json` (no target height) and the same refusal to mix settings; the
+masks, `output.csv` and the union are not touched. `summary.py`,
+`prioritise_sites.py` and the scenarios still read the masks.
+
+### `viewer_height.py` — coverage at any target height, one HTML page
+
+```bash
+make viewer-height REGION=<region>               # HEIGHT_RES=50 by default
+uv run python viewer_height.py --region <region> [--res 30]
+```
+
+Writes `output/viewer_height.html` from the rasters above, in the same look
+as `viewer.html`. A slider sets the smoke height: the map shows what one
+camera sees, what two or more see, and what is in range but hidden at that
+height; ticking sites recombines them in the browser. Two other displays give
+the height needed for one camera and for two, and the panel reads the height
+each site needs under the cursor.
+
+Its percentages are shares of the area within range of the ticked sites, not
+of a zone of interest, and are approximate (`--res` is in Web Mercator metres:
+50 is ~35 m on the ground in France). ~1 MB per site at 50 m.
+
 ### `viewer.py` — one HTML page, no QGIS
 
 ```bash
@@ -527,6 +567,8 @@ Under `data/<region>/`:
 | `zones/<name>.gpkg` | `fetch_zone.py`, or by hand | a zone of interest (one forest, the state forests, the OLD…), layer `zone` |
 | `output/scenario_<name>/` | `scenario_layers.py` | count rasters, `bilan.csv`, `meta.json`, `sites.gpkg` (the scenario's sites as points) |
 | `output/viewer.html` | `viewer.py` | the self-contained page: sites, zone, viewsheds, scenarios |
+| `output/min_height/` | `compute_viewsheds.py --min-height` | per site, the target height needed to be seen (uint8 metres, 255 = out of range) and its own `run.json` |
+| `output/viewer_height.html` | `viewer_height.py` | the self-contained page: coverage and triangulation at any target height |
 
 ---
 
